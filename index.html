@@ -140,11 +140,19 @@ const ddStr = d => d === 0 ? "D-DAY" : `D-${d}`;
 const WD = ["일","월","화","수","목","금","토"];
 const wd = ymd => WD[new Date(ymd + "T00:00:00").getDay()];
 
+// 앞으로 열릴 기일 = 오늘 이후 + 결과 없음 (결과가 '기일변경' 등이면 열리지 않는 기일)
+const CANCEL_WORDS = ["변경", "연기", "취소", "추정", "추후지정", "취하"];
+const isCancelled = h => CANCEL_WORDS.some(w => (h.result || "").replace(/\s/g, "").includes(w));
+const isUpcoming = (h, t = todayStr()) => h.date >= t && !(h.result || "").trim();
+
 function split(c) {
   const t = todayStr();
-  const past = c.hearings.filter(h => h.date < t || (h.date === t && h.result));
-  const fut = c.hearings.filter(h => !past.includes(h));
-  return { last: past[past.length - 1], next: fut[0],
+  const hs = [...c.hearings].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const fut = hs.filter(h => isUpcoming(h, t));
+  const past = hs.filter(h => h.date <= t && !fut.includes(h));
+  const held = past.filter(h => !isCancelled(h));
+  const lastOf = held.length ? held : past;
+  return { last: lastOf[lastOf.length - 1], next: fut[0],
            sentenceOnly: fut.length > 0 && fut.every(h => (h.kind || "").includes("선고")) };
 }
 
@@ -242,7 +250,7 @@ function render() {
         ${c.last_error ? `<div class="err">마지막 조회 오류: ${esc(c.last_error)}</div>` : ""}
         ${(c.changes || []).slice(0, 3).map(ch => `<div class="chg"><b>변경 ${esc(ch.at)}</b><ul>${ch.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}
         ${c.hearings.length ? `<div class="sub-h">기일 (${c.hearings.length})</div><div class="tl">${[...c.hearings].reverse().map(x =>
-          `<div><span class="d ${x.date >= t ? "future" : ""}">${esc(x.date)}</span><span>${esc(x.time)} ${esc(x.kind)}${x.result ? " → " + esc(x.result) : ""}</span></div>`).join("")}</div>` : ""}
+          `<div><span class="d ${isUpcoming(x, t) ? "future" : ""}">${esc(x.date)}</span><span>${esc(x.time)} ${esc(x.kind)}${x.result ? " → " + esc(x.result) : ""}</span></div>`).join("")}</div>` : ""}
         ${c.progress.length ? `<div class="sub-h">진행내용 (최근 ${Math.min(15, c.progress.length)})</div><div class="tl">${c.progress.slice(-15).reverse().map(p =>
           `<div><span class="d">${esc(p.date)}</span><span>${esc(p.content)}${p.result ? " <span class=s>(" + esc(p.result) + ")</span>" : ""}</span></div>`).join("")}</div>` : ""}
       </div></div>`;
