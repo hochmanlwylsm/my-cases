@@ -129,7 +129,7 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 <div id="app"></div>
 <script>
 "use strict";
-const APP_VERSION = "2026-12-02.4";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
+const APP_VERSION = "2026-12-02.5";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw", TKEY = "caseviewer.token";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -278,13 +278,17 @@ const overlay = c => MANUAL.find(x => x.id === extId(c.court, c.case_no) && !x.d
 function viewCases() {
   const ms = live(MANUAL).filter(m => (m.kind || "inv") === "inv").map(m => ({ ...m, _m: true, info: {}, changes: [],
     hearings: live(m.schedules).filter(s => s.date).map(s => ({ date: s.date, time: s.time || "", kind: s.title || "", place: s.place || "", result: s.result || "", type: stype(s), _sid: s.id })) }));
-  const court = DATA.cases.map(c => { const ov = overlay(c); return { ...c, _visits: ov ? live(ov.schedules).filter(s => s.date) : [] }; });
+  const court = DATA.cases.map(c => { const ov = overlay(c); return { ...c, _visits: ov ? live(ov.schedules).filter(s => s.date) : [],
+    _named: standaloneVisits().filter(v => c.party && (v.client || "").trim() === c.party.trim()) }; });
   return court.concat(ms);
 }
 
 // 캘린더용 전체 일정
-function allEvents(cases) {
+const standaloneVisits = () => MANUAL.filter(x => x.kind === "visit" && !x.deleted && x.date);
+function allEvents(cases, withVisits = true) {
   const out = [];
+  if (withVisits) for (const v of standaloneVisits())
+    out.push({ name: v.title || "", party: v.client, type: "접견", date: v.date, time: v.time || "", title: v.title || "접견", place: v.place, result: v.result, vid: v.id });
   for (const c of cases) {
     const base = { name: c.case_name || c.party, party: c.party, cat: c.category, done: !!c.done };
     if (c._m) { for (const h of c.hearings) out.push({ ...base, type: h.type, date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result }); continue; }
@@ -366,7 +370,7 @@ function render() {
   let h = `<div class="wrap">
     <header><h1>내 사건</h1>
       <button class="icon-btn ${VIEW === "cal" ? "on" : ""}" id="calbtn" aria-label="캘린더"><span>📅</span></button>
-      <button class="icon-btn" data-act="new-case" aria-label="수사 사건 추가"><span>＋</span></button>
+      <button class="icon-btn" data-act="add-menu" aria-label="추가 (접견 / 수사 사건)"><span>＋</span></button>
       <button id="rf" class="icon-btn" aria-label="새로고침"><span>⟳</span></button></header>
     <div class="meta">PC 업데이트 ${esc(DATA.generated)} · 진행 중 ${nActive}건 · 완료 ${all.length - nActive}건</div>`;
   if (MANUAL_ERR) h += `<div class="err" style="margin:0 2px 10px">${esc(MANUAL_ERR)}</div>`;
@@ -432,16 +436,17 @@ function calendarView(cases) {
     const cls = [d.getMonth() !== CAL_M ? "out" : "", ds === t ? "today" : "", ds === CAL_SEL ? "sel" : "",
                  d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : ""].join(" ");
     h += `<div class="day ${cls}" data-cal="${ds}"><span class="n">${d.getDate()}</span>
-      ${es.slice(0, 3).map(e => `<div class="ev ty-${e.type}">${esc(e.name)}</div>`).join("")}
+      ${es.slice(0, 3).map(e => `<div class="ev ty-${e.type}">${esc(e.party || e.name)}</div>`).join("")}
       ${es.length > 3 ? `<div class="more">+${es.length - 3}</div>` : ""}</div>`;
   }
   h += `</div><div class="legend">${["기일", "조사", "접견"].map(x => `<span class="ty ty-${x}">${TYPE_LABEL[x]}</span>`).join("")}</div>`;
   const sel = byDay[CAL_SEL] || [];
   h += `<h2>${esc(CAL_SEL.slice(5).replace("-", "."))}(${wd(CAL_SEL)}) 일정 ${sel.length}건</h2>`;
-  h += `<div class="list">${sel.map(e => `<div class="row"><div class="grow">
-      <div class="t"><span class="ty ty-${e.type}">${TYPE_LABEL[e.type]}</span>${esc(e.time || "시간 미정")} ${esc(e.name)}</div>
-      <div class="s">${esc(e.title)}${e.place ? " · " + esc(e.place) : ""}${e.result ? " → " + esc(e.result) : ""}${e.party && e.party !== e.name ? " · " + esc(e.party) : ""}</div>
-    </div></div>`).join("") || `<div class="empty">일정이 없습니다</div>`}</div>`;
+  h += `<div class="list">${sel.map(e => `<div class="row ${e.vid ? "tap" : ""}" ${e.vid ? `data-act="edit-visit" data-vid="${esc(e.vid)}"` : ""}><div class="grow">
+      <div class="t"><span class="ty ty-${e.type}">${TYPE_LABEL[e.type]}</span>${esc(e.time || "시간 미정")} ${esc(e.party || e.name)}</div>
+      <div class="s">${[e.party ? e.name : "", e.title].filter((x, i, a) => x && x !== e.party && x !== "접견" && a.indexOf(x) === i).map(esc).join(" · ")}${e.place ? " · " + esc(e.place) : ""}${e.result ? " → " + esc(e.result) : ""}</div>
+    </div></div>`).join("") || `<div class="empty">일정이 없습니다</div>`}</div>
+    <button class="primary" data-act="new-visit" data-date="${esc(CAL_SEL)}" style="width:100%;margin-top:10px">＋ 이 날짜에 접견 등록</button>`;
   return h;
 }
 
@@ -478,9 +483,9 @@ function courtCard(c, rd, t) {
       ${(c.changes || []).slice(0, 3).map(ch => `<div class="chg"><b>변경 ${esc(ch.at)}</b><ul>${ch.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}
       ${c.hearings.length ? `<div class="sub-h">기일 (${c.hearings.length})</div><div class="tl">${[...c.hearings].reverse().map(x =>
         `<div><span class="d ${isUpcoming(x, t) ? "future" : ""}">${esc(x.date)}</span><span>${esc(x.time)} ${esc(x.kind)}${x.result ? " → " + esc(x.result) : ""}</span></div>`).join("")}</div>` : ""}
-      <div class="sub-h row-h">접견 일정 (${c._visits.length})<button class="mini v" data-act="add-v" data-court="${esc(c.court)}" data-no="${esc(c.case_no)}">＋ 접견</button></div>
-      <div class="tl">${[...c._visits].sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).map(s =>
-        `<div class="tap" data-act="edit-v" data-court="${esc(c.court)}" data-no="${esc(c.case_no)}" data-sid="${esc(s.id)}">
+      <div class="sub-h row-h">접견 일정 (${c._visits.length + c._named.length})<button class="mini v" data-act="new-visit" data-client="${esc(c.party)}">＋ 접견</button></div>
+      <div class="tl">${[...c._visits.map(s => ({ ...s, _ov: 1 })), ...c._named].sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).map(s =>
+        `<div class="tap" ${s._ov ? `data-act="edit-v" data-court="${esc(c.court)}" data-no="${esc(c.case_no)}" data-sid="${esc(s.id)}"` : `data-act="edit-visit" data-vid="${esc(s.id)}"`}>
           <span class="d ${isUpcoming(s, t) ? "future" : ""}">${esc(s.date)}</span>
           <span><span class="ty ty-접견">접견</span>${esc(s.time || "")} ${esc(s.title || "")}${s.place ? " <span class=s>· " + esc(s.place) + "</span>" : ""}${s.result ? " → " + esc(s.result) : isUpcoming(s, t) ? " <span class=s>(예정)</span>" : ""}</span></div>`).join("")
         || `<div class="s">아직 없습니다</div>`}</div>
@@ -534,7 +539,8 @@ function openSheet(title, fields, onSave, onDelete) {
     ${fields.map(f => `<label>${esc(f.label)}${f.type === "select"
       ? `<select name="${f.k}">${f.options.map(o => `<option ${o === f.val ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
       : f.type === "textarea" ? `<textarea name="${f.k}" rows="3" placeholder="${esc(f.ph || "")}">${esc(f.val || "")}</textarea>`
-      : `<input name="${f.k}" type="${f.type || "text"}" value="${esc(f.val || "")}" placeholder="${esc(f.ph || "")}" ${f.required ? "required" : ""} autocomplete="off">`}
+      : `<input name="${f.k}" type="${f.type || "text"}" value="${esc(f.val || "")}" placeholder="${esc(f.ph || "")}" ${f.required ? "required" : ""} autocomplete="off" ${f.list ? `list="dl-${f.k}"` : ""}>
+         ${f.list ? `<datalist id="dl-${f.k}">${f.list.map(o => `<option value="${esc(o)}">`).join("")}</datalist>` : ""}`}
       ${f.hint ? `<small>${esc(f.hint)}</small>` : ""}</label>`).join("")}
     <div class="msg" data-msg></div>
     <div class="sheet-btns">${onDelete ? `<button type="button" class="danger" data-del>삭제</button>` : ""}<button class="primary" style="flex:1">저장</button></div></form>`;
@@ -586,6 +592,41 @@ const progFields = (p = {}) => [
   { k: "content", label: "내용", type: "textarea", val: p.content, ph: "예: 고소장 접수, 출석요구 받음, 검찰 송치" },
 ];
 
+function visitFields(v = {}) {
+  const names = [...new Set([...DATA.cases.filter(c => !c.done).map(c => c.party),
+    ...live(MANUAL).filter(m => (m.kind || "inv") === "inv" && !m.done).map(m => m.party),
+    ...standaloneVisits().map(x => x.client)].filter(Boolean))].sort();
+  return [
+    { k: "client", label: "의뢰인", val: v.client, ph: "이름 (아래 목록에서 골라도 됩니다)", required: true, list: names },
+    { k: "date", label: "날짜", type: "date", val: v.date || todayStr(), required: true },
+    { k: "time", label: "시간 (선택)", type: "time", val: v.time },
+    { k: "place", label: "장소 (선택)", val: v.place, ph: "예: 서울구치소" },
+    { k: "title", label: "메모 (선택)", val: v.title, ph: "예: 화상접견, 합의서 서명" },
+    { k: "result", label: "결과 (지난 뒤 입력)", val: v.result, ph: "비워두면 '예정'. 예: 완료, 연기" },
+  ];
+}
+
+function openChooser() {
+  SHEET = true;
+  const el = document.createElement("div");
+  el.className = "sheet-bg";
+  el.innerHTML = `<div class="sheet"><div class="sheet-h"><b>추가하기</b><button type="button" class="x" data-x>닫기</button></div>
+    <div class="sheet-btns" style="flex-direction:column">
+      <button class="primary" data-pick="new-visit" style="background:var(--c-접견);border-color:var(--c-접견)">🤝 접견 등록</button>
+      <button data-pick="new-case">🔎 수사 사건 추가</button></div></div>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); SHEET = false; };
+  el.onclick = e => {
+    if (e.target === el || e.target.closest("[data-x]")) return close();
+    const p = e.target.closest("[data-pick]");
+    if (!p) return;
+    close();
+    const fake = document.createElement("button");
+    fake.dataset.act = p.dataset.pick;
+    $app.appendChild(fake); fake.click(); fake.remove();
+  };
+}
+
 function needToken() {
   if (token()) return false;
   openTokenSheet();
@@ -615,7 +656,22 @@ $app.addEventListener("click", e => {
   e.stopPropagation();
   const act = b.dataset.act, id = b.dataset.id;
   if (act === "token") return openTokenSheet();
+  if (act === "add-menu") return openChooser();
   if (needToken()) return;
+  // 사건과 상관없이 의뢰인 이름으로 등록하는 접견
+  if (act === "new-visit") return openSheet("접견 등록", visitFields({ client: b.dataset.client || "", date: b.dataset.date || "" }), v => {
+    if (!v.client) throw new Error("의뢰인 이름을 입력해 주세요.");
+    return saveManual(list => list.push({ id: newId(), kind: "visit", ...v, created: nowTs(), updated: nowTs(), deleted: false }));
+  });
+  if (act === "edit-visit") {
+    const v0 = MANUAL.find(x => x.id === b.dataset.vid);
+    if (!v0) return;
+    const upd = fn => saveManual(list => { const x = list.find(y => y.id === v0.id); if (!x) throw new Error("새로고침 후 다시 시도해 주세요."); fn(x); touch(x); });
+    return openSheet("접견 수정", visitFields(v0), v => {
+      if (!v.client) throw new Error("의뢰인 이름을 입력해 주세요.");
+      return upd(x => Object.assign(x, v));
+    }, () => upd(x => { x.deleted = true; }));
+  }
   const cur = id ? MANUAL.find(x => x.id === id) : null;
   if (act === "new-case") return openSheet("수사 사건 추가", caseFields(), v => {
     if (!v.case_name && !v.party) throw new Error("사건명이나 당사자 중 하나는 입력해 주세요.");
