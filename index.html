@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="내 사건">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>내 사건</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#16191f;--sub:#6b7280;--line:#e5e7eb;--acc:#2456d6;--accbg:#e8eefc;
+--hot:#c2410c;--hotbg:#fff1e7;--new:#fef3c7;--newink:#92400e;--err:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1b1e25;--ink:#eceef2;--sub:#9aa3b2;--line:#2a2f39;
+--acc:#8aa9ff;--accbg:#1e2a4a;--hot:#fb923c;--hotbg:#3a2417;--new:#3b3216;--newink:#fcd34d;--err:#f87171}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;
+font-size:15px;line-height:1.45;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:640px;margin:0 auto;padding:14px 14px 40px}
+header{display:flex;align-items:center;gap:10px;padding:6px 2px 10px}
+header h1{font-size:24px;margin:0;flex:1;letter-spacing:-.3px}
+.meta{color:var(--sub);font-size:12.5px;margin:-6px 2px 12px}
+button{font:inherit;border:0;border-radius:10px;padding:8px 12px;background:var(--card);color:var(--acc);
+border:1px solid var(--line);cursor:pointer}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:active{opacity:.7}
+.icon-btn{width:38px;height:38px;padding:0;display:grid;place-items:center;font-size:18px}
+.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.chips{display:flex;gap:6px;margin:0 0 14px;overflow-x:auto}
+.chip{padding:6px 14px;border-radius:999px;font-size:14px;color:var(--ink);white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+h2{font-size:13px;color:var(--sub);font-weight:600;margin:18px 4px 8px;letter-spacing:.2px}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{display:flex;gap:12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.dd{flex:none;min-width:58px;text-align:center;font-weight:700;font-size:13px;padding:4px 6px;border-radius:8px;
+background:var(--accbg);color:var(--acc);font-variant-numeric:tabular-nums}
+.dd.hot{background:var(--hotbg);color:var(--hot)}
+.dd.none{background:transparent;color:var(--sub);font-weight:500}
+.grow{flex:1;min-width:0}
+.t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s{color:var(--sub);font-size:13px}
+.cat{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;margin-right:6px;border-radius:5px;
+border:1px solid var(--line);color:var(--acc);vertical-align:1px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.card>.head{display:flex;gap:12px;align-items:center;padding:13px 14px;cursor:pointer}
+.badge-new{font-size:11px;font-weight:700;color:var(--newink);background:var(--new);padding:1px 6px;border-radius:5px;margin-left:6px}
+.body{display:none;padding:0 14px 14px;border-top:1px solid var(--line)}
+.card.open .body{display:block}
+.kv{display:grid;grid-template-columns:82px 1fr;gap:5px 10px;font-size:14px;margin-top:12px}
+.kv b{color:var(--sub);font-weight:500}
+.chg{background:var(--new);color:var(--newink);border-radius:10px;padding:9px 11px;margin-top:12px;font-size:13.5px}
+.chg ul{margin:3px 0 0;padding-left:18px}
+.sub-h{font-size:13px;font-weight:600;color:var(--sub);margin:14px 0 6px}
+.tl{font-size:13.5px}
+.tl div{display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.tl div:last-child{border-bottom:0}
+.tl .d{flex:none;width:84px;color:var(--sub);font-variant-numeric:tabular-nums}
+.tl .future{color:var(--acc);font-weight:600}
+.err{color:var(--err);font-size:13px;margin-top:10px}
+.empty{color:var(--sub);text-align:center;padding:30px 10px}
+.lock{max-width:360px;margin:16vh auto 0;padding:0 18px;text-align:center}
+.lock h1{font-size:24px;margin:0 0 6px}
+.lock p{color:var(--sub);font-size:14px;margin:0 0 18px}
+.lock input{width:100%;font:inherit;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+background:var(--card);color:var(--ink);margin-bottom:10px}
+.lock button{width:100%;padding:12px}
+.msg{color:var(--err);font-size:14px;min-height:20px;margin-top:10px}
+.foot{margin-top:24px;text-align:center;color:var(--sub);font-size:12px}
+.foot button{font-size:13px;padding:6px 10px;margin-top:8px}
+a{color:var(--acc)}
+.tip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--sub);margin-bottom:12px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+const KEY = "caseviewer.pw";
+const $app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let DATA = null, FILTER = "전체", OPEN = new Set();
+
+function repoInfo() {
+  const owner = location.hostname.split(".")[0];
+  const repo = location.pathname.split("/").filter(Boolean)[0] || "";
+  return { owner, repo };
+}
+
+async function fetchEnvelope() {
+  const { owner, repo } = repoInfo();
+  // 1) GitHub API (항상 최신)  2) 실패 시 같은 사이트의 파일
+  try {
+    const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/data.enc.json?t=${Date.now()}`,
+      { headers: { Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
+    if (r.ok) return await r.json();
+  } catch (e) {}
+  const r = await fetch(`data.enc.json?t=${Date.now()}`, { cache: "no-store" });
+  if (!r.ok) throw new Error("데이터를 불러오지 못했습니다. PC 프로그램에서 업로드했는지 확인해 주세요.");
+  return await r.json();
+}
+
+async function decrypt(env, pw) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: b64(env.salt), iterations: env.iter, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(env.iv) }, key, b64(env.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+// ---------- 날짜 ----------
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const days = ymd => Math.round((new Date(ymd + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000);
+const ddStr = d => d === 0 ? "D-DAY" : `D-${d}`;
+const WD = ["일","월","화","수","목","금","토"];
+const wd = ymd => WD[new Date(ymd + "T00:00:00").getDay()];
+
+function split(c) {
+  const t = todayStr();
+  const past = c.hearings.filter(h => h.date < t || (h.date === t && h.result));
+  const fut = c.hearings.filter(h => !past.includes(h));
+  return { last: past[past.length - 1], next: fut[0] };
+}
+
+// ---------- 화면 ----------
+function renderLock(msg = "") {
+  $app.innerHTML = `<div class="lock">
+    <h1>내 사건</h1><p>PC 프로그램에서 정한 연동 비밀번호를 입력하세요.<br>이 기기에 기억됩니다.</p>
+    <form id="f"><input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" autofocus>
+    <button class="primary">열기</button></form><div class="msg" id="msg">${esc(msg)}</div></div>`;
+  document.getElementById("f").onsubmit = async e => {
+    e.preventDefault();
+    const pw = document.getElementById("pw").value;
+    if (!pw) return;
+    document.getElementById("msg").textContent = "불러오는 중...";
+    try {
+      await load(pw);
+      localStorage.setItem(KEY, pw);
+    } catch (err) {
+      document.getElementById("msg").textContent = err.message;
+    }
+  };
+}
+
+async function load(pw) {
+  const env = await fetchEnvelope();
+  try { DATA = await decrypt(env, pw); }
+  catch (e) { throw new Error("비밀번호가 맞지 않습니다."); }
+  render();
+}
+
+async function refresh() {
+  const btn = document.getElementById("rf");
+  btn && btn.firstElementChild.classList.add("spin");
+  try { await load(localStorage.getItem(KEY)); }
+  catch (e) { alert(e.message); if (e.message.includes("비밀번호")) { localStorage.removeItem(KEY); renderLock(); } }
+  finally { btn && btn.firstElementChild.classList.remove("spin"); }
+}
+
+function render() {
+  const rd = DATA.remind_days ?? 3;
+  const cats = ["전체", ...new Set(DATA.cases.map(c => c.category).filter(Boolean))];
+  const cases = DATA.cases.filter(c => FILTER === "전체" || c.category === FILTER);
+  const t = todayStr();
+
+  const upcoming = [];
+  cases.forEach(c => c.hearings.forEach(h => {
+    if (h.date > t || (h.date === t && !h.result)) upcoming.push({ h, c });
+  }));
+  upcoming.sort((a, b) => (a.h.date + a.h.time).localeCompare(b.h.date + b.h.time));
+
+  const sorted = [...cases].sort((a, b) => {
+    const na = split(a).next, nb = split(b).next;
+    if (na && nb) return (na.date + na.time).localeCompare(nb.date + nb.time);
+    return na ? -1 : nb ? 1 : 0;
+  });
+
+  const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  let h = `<div class="wrap">
+    <header><h1>내 사건</h1><button id="rf" class="icon-btn" aria-label="새로고침"><span>⟳</span></button></header>
+    <div class="meta">PC 업데이트 ${esc(DATA.generated)} · 사건 ${DATA.cases.length}건</div>`;
+  if (!standalone && !localStorage.getItem("caseviewer.tipdone"))
+    h += `<div class="tip">Safari 아래쪽 공유 버튼 → <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요. <a href="#" id="tipx">닫기</a></div>`;
+  if (cats.length > 2)
+    h += `<div class="chips">${cats.map(x => `<button class="chip ${x === FILTER ? "on" : ""}" data-f="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
+
+  h += `<h2>다가오는 기일</h2>`;
+  h += upcoming.length ? `<div class="list">${upcoming.map(({ h: x, c }) => {
+      const d = days(x.date);
+      return `<div class="row"><span class="dd ${d <= rd ? "hot" : ""}">${ddStr(d)}</span>
+        <div class="grow"><div class="t">${c.category ? `<span class="cat">${esc(c.category)}</span>` : ""}${esc(c.case_name)}</div>
+        <div class="s">${esc(x.date.slice(5).replace("-", "."))}(${wd(x.date)}) ${esc(x.time)} · ${esc(x.kind)}${x.place ? " · " + esc(x.place) : ""}</div></div></div>`;
+    }).join("")}</div>` : `<div class="list"><div class="empty">예정된 기일이 없습니다</div></div>`;
+
+  h += `<h2>사건별 현황</h2>`;
+  h += sorted.map(c => {
+    const { last, next } = split(c);
+    const d = next ? days(next.date) : null;
+    const id = c.court + c.case_no;
+    const recentChg = c.changes && c.changes.length && c.changes[0];
+    const isNew = recentChg && recentChg.at.slice(0, 10) >= new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+    const info = Object.entries(c.info || {}).filter(([k]) => k !== "사건명");
+    return `<div class="card ${OPEN.has(id) ? "open" : ""}" data-id="${esc(id)}">
+      <div class="head"><span class="dd ${d === null ? "none" : d <= rd ? "hot" : ""}">${d === null ? "–" : ddStr(d)}</span>
+        <div class="grow"><div class="t">${c.category ? `<span class="cat">${esc(c.category)}</span>` : ""}${esc(c.case_name)}${isNew ? `<span class="badge-new">NEW</span>` : ""}</div>
+        <div class="s">${esc(c.party)} · ${esc(c.case_no)}</div></div></div>
+      <div class="body">
+        <div class="kv">
+          <b>다음 기일</b><span>${next ? `${esc(next.date)}(${wd(next.date)}) ${esc(next.time)} ${esc(next.kind)}${next.place ? "<br><span class=s>" + esc(next.place) + "</span>" : ""}` : "<span class=s>없음</span>"}</span>
+          <b>지난 기일</b><span>${last ? `${esc(last.date)} ${esc(last.kind)}${last.result ? " → " + esc(last.result) : ""}` : "<span class=s>없음</span>"}</span>
+          <b>법원</b><span>${esc(c.court)} ${esc(c.case_no)}</span>
+          ${c.site_case_name && c.site_case_name !== c.case_name ? `<b>법원 사건명</b><span>${esc(c.site_case_name)}</span>` : ""}
+          ${info.map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join("")}
+          ${c.memo ? `<b>메모</b><span>${esc(c.memo)}</span>` : ""}
+          <b>조회</b><span class="s">${esc(c.last_updated || "아직 조회 안 함")}</span>
+        </div>
+        ${c.last_error ? `<div class="err">마지막 조회 오류: ${esc(c.last_error)}</div>` : ""}
+        ${(c.changes || []).slice(0, 3).map(ch => `<div class="chg"><b>변경 ${esc(ch.at)}</b><ul>${ch.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}
+        ${c.hearings.length ? `<div class="sub-h">기일 (${c.hearings.length})</div><div class="tl">${[...c.hearings].reverse().map(x =>
+          `<div><span class="d ${x.date >= t ? "future" : ""}">${esc(x.date)}</span><span>${esc(x.time)} ${esc(x.kind)}${x.result ? " → " + esc(x.result) : ""}</span></div>`).join("")}</div>` : ""}
+        ${c.progress.length ? `<div class="sub-h">진행내용 (최근 ${Math.min(15, c.progress.length)})</div><div class="tl">${c.progress.slice(-15).reverse().map(p =>
+          `<div><span class="d">${esc(p.date)}</span><span>${esc(p.content)}${p.result ? " <span class=s>(" + esc(p.result) + ")</span>" : ""}</span></div>`).join("")}</div>` : ""}
+      </div></div>`;
+  }).join("") || `<div class="empty">사건이 없습니다</div>`;
+
+  h += `<div class="foot">대법원 나의사건검색 기준 · 참고용(법적 효력 없음)<br>
+    <button id="lo">이 기기에서 비밀번호 지우기</button></div></div>`;
+  $app.innerHTML = h;
+
+  document.getElementById("rf").onclick = refresh;
+  document.getElementById("lo").onclick = () => { if (confirm("이 기기에 저장된 비밀번호를 지울까요?")) { localStorage.removeItem(KEY); DATA = null; renderLock(); } };
+  const tx = document.getElementById("tipx");
+  if (tx) tx.onclick = e => { e.preventDefault(); localStorage.setItem("caseviewer.tipdone", "1"); render(); };
+  document.querySelectorAll(".chip").forEach(b => b.onclick = () => { FILTER = b.dataset.f; render(); });
+  document.querySelectorAll(".card .head").forEach(el => el.onclick = () => {
+    const card = el.parentElement, id = card.dataset.id;
+    OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id);
+    card.classList.toggle("open");
+  });
+}
+
+// 앱으로 다시 돌아오면 자동 새로고침
+document.addEventListener("visibilitychange", () => { if (!document.hidden && DATA && localStorage.getItem(KEY)) refresh(); });
+
+(async () => {
+  const pw = localStorage.getItem(KEY);
+  if (!pw) return renderLock();
+  $app.innerHTML = `<div class="lock"><p>불러오는 중...</p></div>`;
+  try { await load(pw); }
+  catch (e) { if (e.message.includes("비밀번호")) localStorage.removeItem(KEY); renderLock(e.message); }
+})();
+</script>
+</body>
+</html>
