@@ -103,13 +103,33 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 .sheet small{display:block;margin-top:3px;font-size:12px}
 .sheet-btns{display:flex;gap:8px;margin-top:12px}.sheet-btns button{padding:12px 16px}
 .foot button{margin:8px 3px 0}
+:root{--c-기일:#2456d6;--b-기일:#e8eefc;--c-조사:#c2620a;--b-조사:#fdf0dc;--c-접견:#047857;--b-접견:#dcf5ea}
+@media (prefers-color-scheme:dark){:root{--c-기일:#8aa9ff;--b-기일:#1e2a4a;--c-조사:#fbbf24;--b-조사:#3a2a10;--c-접견:#34d399;--b-접견:#0f3326}}
+.ty{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;margin-right:5px;vertical-align:1px}
+.ty-기일{color:var(--c-기일);background:var(--b-기일)}.ty-조사{color:var(--c-조사);background:var(--b-조사)}.ty-접견{color:var(--c-접견);background:var(--b-접견)}
+.mini.v{color:var(--c-접견)}.mini.i{color:var(--c-조사)}
+.cal-h{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
+.cal-h b{flex:1;text-align:center;font-size:18px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.cal .wd{font-size:12px;font-weight:600;text-align:center;padding:6px 0;color:var(--sub);border-bottom:1px solid var(--line)}
+.cal .wd.sun,.cal .day.sun .n{color:#dc2626}.cal .wd.sat,.cal .day.sat .n{color:var(--c-기일)}
+.cal .day{min-height:64px;padding:3px 2px 4px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;overflow:hidden}
+.cal .day:nth-child(7n){border-right:0}
+.cal .day.out{opacity:.35}
+.cal .day.sel{background:var(--accbg)}
+.cal .n{font-size:12.5px;font-weight:600;display:inline-block;min-width:20px;text-align:center;border-radius:999px}
+.cal .day.today .n{background:var(--ink);color:var(--bg)!important}
+.cal .ev{font-size:10px;line-height:1.25;font-weight:700;border-radius:4px;padding:1px 3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal .more{font-size:10px;color:var(--sub);padding-left:3px}
+.legend{display:flex;gap:6px;justify-content:center;margin:10px 0 4px;font-size:12px}
+.icon-btn.on{background:var(--ink);color:var(--bg)}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 "use strict";
-const APP_VERSION = "2026-12-02.3";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
+const APP_VERSION = "2026-12-02.4";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw", TKEY = "caseviewer.token";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -124,6 +144,9 @@ const TABS = [
   { id: "inv", label: "수사", test: c => !c.done && !!c._m },
   { id: "done", label: "완료", test: c => !!c.done },
 ];
+let VIEW = localStorage.getItem("caseviewer.view") === "cal" ? "cal" : "list";
+let CAL_Y = new Date().getFullYear(), CAL_M = new Date().getMonth(), CAL_SEL = null;
+const TYPE_LABEL = { 기일: "법원 기일", 조사: "조사", 접견: "접견" };
 let TAB = localStorage.getItem("caseviewer.tab") || "all";
 if (!TABS.some(x => x.id === TAB)) TAB = "all";
 const token = () => localStorage.getItem(TKEY) || "";
@@ -249,10 +272,26 @@ function split(c) {
 }
 
 // 법원 사건 + 직접 입력 사건을 한 목록으로
+const stype = s => s.type || "조사";
+const extId = (court, no) => `x-${court}|${no}`;
+const overlay = c => MANUAL.find(x => x.id === extId(c.court, c.case_no) && !x.deleted);
 function viewCases() {
-  const ms = live(MANUAL).map(m => ({ ...m, _m: true, info: {}, changes: [],
-    hearings: live(m.schedules).filter(s => s.date).map(s => ({ date: s.date, time: s.time || "", kind: s.title || "", place: s.place || "", result: s.result || "", _sid: s.id })) }));
-  return DATA.cases.concat(ms);
+  const ms = live(MANUAL).filter(m => (m.kind || "inv") === "inv").map(m => ({ ...m, _m: true, info: {}, changes: [],
+    hearings: live(m.schedules).filter(s => s.date).map(s => ({ date: s.date, time: s.time || "", kind: s.title || "", place: s.place || "", result: s.result || "", type: stype(s), _sid: s.id })) }));
+  const court = DATA.cases.map(c => { const ov = overlay(c); return { ...c, _visits: ov ? live(ov.schedules).filter(s => s.date) : [] }; });
+  return court.concat(ms);
+}
+
+// 캘린더용 전체 일정
+function allEvents(cases) {
+  const out = [];
+  for (const c of cases) {
+    const base = { name: c.case_name || c.party, party: c.party, cat: c.category, done: !!c.done };
+    if (c._m) { for (const h of c.hearings) out.push({ ...base, type: h.type, date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result }); continue; }
+    for (const h of c.hearings) if (!isCancelled(h)) out.push({ ...base, type: "기일", date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result });
+    for (const s of c._visits) out.push({ ...base, type: "접견", date: s.date, time: s.time || "", title: s.title, place: s.place, result: s.result });
+  }
+  return out.sort((a, b) => (a.date + (a.time || "99")).localeCompare(b.date + (b.time || "99")));
 }
 
 // 진행 중(다음 기일 가까운 순) → 기일 없음 → 미조회 → 완료(최근 완료 순)
@@ -326,6 +365,7 @@ function render() {
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   let h = `<div class="wrap">
     <header><h1>내 사건</h1>
+      <button class="icon-btn ${VIEW === "cal" ? "on" : ""}" id="calbtn" aria-label="캘린더"><span>📅</span></button>
       <button class="icon-btn" data-act="new-case" aria-label="수사 사건 추가"><span>＋</span></button>
       <button id="rf" class="icon-btn" aria-label="새로고침"><span>⟳</span></button></header>
     <div class="meta">PC 업데이트 ${esc(DATA.generated)} · 진행 중 ${nActive}건 · 완료 ${all.length - nActive}건</div>`;
@@ -335,12 +375,13 @@ function render() {
   if (cats.length > 2)
     h += `<div class="chips">${cats.map(x => `<button class="chip ${x === FILTER ? "on" : ""}" data-f="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
 
-  h += `<div class="tabs">${TABS.map(x => `<button class="${x.id === TAB ? "on" : ""}" data-tab="${x.id}">${esc(x.label)}<span class="n">${cases.filter(x.test).length}</span></button>`).join("")}</div>`;
+  if (VIEW === "cal") h += calendarView(cases);
+  else h += `<div class="tabs">${TABS.map(x => `<button class="${x.id === TAB ? "on" : ""}" data-tab="${x.id}">${esc(x.label)}<span class="n">${cases.filter(x.test).length}</span></button>`).join("")}</div>`;
 
   const EMPTY = { all: "사건이 없습니다", up: "예정된 기일이 없습니다", sent: "선고기일만 남은 사건이 없습니다",
                   inv: `수사 단계 사건이 없습니다<br><button class="primary" data-act="new-case" style="margin-top:12px">＋ 수사 사건 추가</button>`,
                   done: "완료된 사건이 없습니다<br><span class=s>사건을 열고 [완료 처리]를 누르거나, PC에서 [✔ 완료]를 누르면 여기로 옵니다</span>" };
-  h += sorted.map(c => c._m ? manualCard(c, rd, t) : courtCard(c, rd, t)).join("")
+  if (VIEW !== "cal") h += sorted.map(c => c._m ? manualCard(c, rd, t) : courtCard(c, rd, t)).join("")
        || `<div class="list"><div class="empty">${EMPTY[TAB]}</div></div>`;
 
   h += `<div class="foot">법원 사건: 대법원 나의사건검색 기준 · 참고용(법적 효력 없음)<br>
@@ -349,6 +390,14 @@ function render() {
   $app.innerHTML = h;
 
   document.getElementById("rf").onclick = refresh;
+  document.getElementById("calbtn").onclick = () => { VIEW = VIEW === "cal" ? "list" : "cal"; localStorage.setItem("caseviewer.view", VIEW); render(); window.scrollTo(0, 0); };
+  document.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => {
+    const v = b.dataset.cal;
+    if (v === "prev" || v === "next") { CAL_M += v === "prev" ? -1 : 1; if (CAL_M < 0) { CAL_M = 11; CAL_Y--; } if (CAL_M > 11) { CAL_M = 0; CAL_Y++; } }
+    else if (v === "today") { const d = new Date(); CAL_Y = d.getFullYear(); CAL_M = d.getMonth(); CAL_SEL = todayStr(); }
+    else { CAL_SEL = v; const y = +v.slice(0, 4), m = +v.slice(5, 7) - 1; if (y !== CAL_Y || m !== CAL_M) { CAL_Y = y; CAL_M = m; } }
+    render();
+  });
   document.getElementById("lo").onclick = () => {
     if (confirm("이 기기에 저장된 비밀번호와 입력용 토큰을 지울까요?")) { localStorage.removeItem(KEY); localStorage.removeItem(TKEY); DATA = null; renderLock(); }
   };
@@ -365,11 +414,42 @@ function render() {
   });
 }
 
+function calendarView(cases) {
+  const evs = allEvents(cases.filter(c => !c.done));
+  const byDay = {};
+  evs.forEach(e => (byDay[e.date] = byDay[e.date] || []).push(e));
+  const t = todayStr();
+  const first = new Date(CAL_Y, CAL_M, 1), start = new Date(CAL_Y, CAL_M, 1 - first.getDay());
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const weeks = Math.ceil((first.getDay() + new Date(CAL_Y, CAL_M + 1, 0).getDate()) / 7);
+  if (!CAL_SEL) CAL_SEL = t;
+  let h = `<div class="cal-h"><button data-cal="prev" class="icon-btn">‹</button><b>${CAL_Y}년 ${CAL_M + 1}월</b>
+    <button data-cal="today">오늘</button><button data-cal="next" class="icon-btn">›</button></div>`;
+  h += `<div class="cal">${WD.map((w, i) => `<div class="wd ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${w}</div>`).join("")}`;
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), ds = ymd(d);
+    const es = byDay[ds] || [];
+    const cls = [d.getMonth() !== CAL_M ? "out" : "", ds === t ? "today" : "", ds === CAL_SEL ? "sel" : "",
+                 d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : ""].join(" ");
+    h += `<div class="day ${cls}" data-cal="${ds}"><span class="n">${d.getDate()}</span>
+      ${es.slice(0, 3).map(e => `<div class="ev ty-${e.type}">${esc(e.name)}</div>`).join("")}
+      ${es.length > 3 ? `<div class="more">+${es.length - 3}</div>` : ""}</div>`;
+  }
+  h += `</div><div class="legend">${["기일", "조사", "접견"].map(x => `<span class="ty ty-${x}">${TYPE_LABEL[x]}</span>`).join("")}</div>`;
+  const sel = byDay[CAL_SEL] || [];
+  h += `<h2>${esc(CAL_SEL.slice(5).replace("-", "."))}(${wd(CAL_SEL)}) 일정 ${sel.length}건</h2>`;
+  h += `<div class="list">${sel.map(e => `<div class="row"><div class="grow">
+      <div class="t"><span class="ty ty-${e.type}">${TYPE_LABEL[e.type]}</span>${esc(e.time || "시간 미정")} ${esc(e.name)}</div>
+      <div class="s">${esc(e.title)}${e.place ? " · " + esc(e.place) : ""}${e.result ? " → " + esc(e.result) : ""}${e.party && e.party !== e.name ? " · " + esc(e.party) : ""}</div>
+    </div></div>`).join("") || `<div class="empty">일정이 없습니다</div>`}</div>`;
+  return h;
+}
+
 function cardHead(c, rd, sub) {
   const { next } = split(c);
   const d = next && !c.done ? days(next.date) : null;
   const nextLine = next && !c.done && TAB !== "all"
-    ? `<div class="nx">${fmtMD(next.date)} ${esc(next.time)} · ${esc(next.kind)}</div>` : "";
+    ? `<div class="nx">${next.type ? `<span class="ty ty-${next.type}">${next.type}</span>` : ""}${fmtMD(next.date)} ${esc(next.time)} · ${esc(next.kind)}</div>` : "";
   return `<div class="head"><span class="dd ${d === null ? "none" : d <= rd ? "hot" : ""}">${c.done ? "완료" : d === null ? "–" : ddStr(d)}</span>
     <div class="grow"><div class="t">${catBadge(c)}${esc(c.case_name || c.party)}${c._new && !c.done ? `<span class="badge-new">NEW</span>` : ""}${c.done && TAB !== "done" ? `<span class="badge-done">완료</span>` : ""}</div>
     ${nextLine}<div class="s">${sub}${c.done && c.done_at ? " · " + esc(c.done_at) + " 완료" : ""}</div></div></div>`;
@@ -398,6 +478,12 @@ function courtCard(c, rd, t) {
       ${(c.changes || []).slice(0, 3).map(ch => `<div class="chg"><b>변경 ${esc(ch.at)}</b><ul>${ch.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}
       ${c.hearings.length ? `<div class="sub-h">기일 (${c.hearings.length})</div><div class="tl">${[...c.hearings].reverse().map(x =>
         `<div><span class="d ${isUpcoming(x, t) ? "future" : ""}">${esc(x.date)}</span><span>${esc(x.time)} ${esc(x.kind)}${x.result ? " → " + esc(x.result) : ""}</span></div>`).join("")}</div>` : ""}
+      <div class="sub-h row-h">접견 일정 (${c._visits.length})<button class="mini v" data-act="add-v" data-court="${esc(c.court)}" data-no="${esc(c.case_no)}">＋ 접견</button></div>
+      <div class="tl">${[...c._visits].sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).map(s =>
+        `<div class="tap" data-act="edit-v" data-court="${esc(c.court)}" data-no="${esc(c.case_no)}" data-sid="${esc(s.id)}">
+          <span class="d ${isUpcoming(s, t) ? "future" : ""}">${esc(s.date)}</span>
+          <span><span class="ty ty-접견">접견</span>${esc(s.time || "")} ${esc(s.title || "")}${s.place ? " <span class=s>· " + esc(s.place) + "</span>" : ""}${s.result ? " → " + esc(s.result) : isUpcoming(s, t) ? " <span class=s>(예정)</span>" : ""}</span></div>`).join("")
+        || `<div class="s">아직 없습니다</div>`}</div>
       ${c.progress.length ? `<div class="sub-h">진행내용 (최근 ${Math.min(15, c.progress.length)})</div><div class="tl">${c.progress.slice(-15).reverse().map(p =>
         `<div><span class="d">${esc(p.date)}</span><span>${esc(p.content)}${p.result ? " <span class=s>(" + esc(p.result) + ")</span>" : ""}</span></div>`).join("")}</div>` : ""}
     </div></div>`;
@@ -421,10 +507,11 @@ function manualCard(c, rd, t) {
         ${c.ref_no ? `<b>접수번호</b><span>${esc(c.ref_no)}</span>` : ""}
         ${c.memo ? `<b>메모</b><span>${esc(c.memo)}</span>` : ""}
       </div>
-      <div class="sub-h row-h">조사 일정 (${ss.length})<button class="mini" data-act="add-s" data-id="${esc(c.id)}">＋ 일정</button></div>
+      <div class="sub-h row-h">일정 (${ss.length})<span><button class="mini i" data-act="add-s" data-type="조사" data-id="${esc(c.id)}">＋ 조사</button>
+        <button class="mini v" data-act="add-s" data-type="접견" data-id="${esc(c.id)}">＋ 접견</button></span></div>
       <div class="tl">${ss.map(s => `<div class="tap" data-act="edit-s" data-id="${esc(c.id)}" data-sid="${esc(s.id)}">
           <span class="d ${isUpcoming(s, t) ? "future" : ""}">${esc(s.date)}</span>
-          <span>${esc(s.time || "")} ${esc(s.title || "")}${s.place ? " <span class=s>· " + esc(s.place) + "</span>" : ""}${s.result ? " → " + esc(s.result) : isUpcoming(s, t) ? " <span class=s>(예정)</span>" : ""}</span></div>`).join("")
+          <span><span class="ty ty-${stype(s)}">${stype(s)}</span>${esc(s.time || "")} ${esc(s.title || "")}${s.place ? " <span class=s>· " + esc(s.place) + "</span>" : ""}${s.result ? " → " + esc(s.result) : isUpcoming(s, t) ? " <span class=s>(예정)</span>" : ""}</span></div>`).join("")
         || `<div class="s">아직 없습니다</div>`}</div>
       <div class="sub-h row-h">진행상황 (${ps.length})<button class="mini" data-act="add-p" data-id="${esc(c.id)}">＋ 진행</button></div>
       <div class="tl">${ps.map(p => `<div class="tap" data-act="edit-p" data-id="${esc(c.id)}" data-pid="${esc(p.id)}">
@@ -486,11 +573,12 @@ function caseFields(c = {}) {
     { k: "memo", label: "메모 (선택)", type: "textarea", val: c.memo },
   ];
 }
-const schedFields = (s = {}) => [
+const schedFields = (s = {}, withType = true) => [
+  ...(withType ? [{ k: "type", label: "종류", type: "select", options: ["조사", "접견"], val: stype(s) }] : []),
   { k: "date", label: "날짜", type: "date", val: s.date || todayStr(), required: true },
   { k: "time", label: "시간 (선택)", type: "time", val: s.time },
-  { k: "title", label: "내용", val: s.title, ph: "예: 피의자 조사, 고소인 조사, 대질조사", required: true },
-  { k: "place", label: "장소 (선택)", val: s.place, ph: "예: 서초경찰서 3층 경제팀" },
+  { k: "title", label: "내용 (선택)", val: s.title, ph: stype(s) === "접견" ? "예: 서울구치소 접견, 화상접견" : "예: 피의자 조사, 고소인 조사, 대질조사" },
+  { k: "place", label: "장소 (선택)", val: s.place, ph: stype(s) === "접견" ? "예: 서울구치소" : "예: 서초경찰서 3층 경제팀" },
   { k: "result", label: "결과 (지난 뒤 입력)", val: s.result, ph: "비워두면 '예정'. 예: 출석 완료, 연기", hint: "결과를 적으면 다음 일정·D-day 계산에서 빠집니다" },
 ];
 const progFields = (p = {}) => [
@@ -535,6 +623,24 @@ $app.addEventListener("click", e => {
     return saveManual(list => list.push({ id: nid, kind: "inv", ...v, done: false, done_at: null, schedules: [], progress: [],
       created: nowTs(), updated: nowTs(), deleted: false })).then(() => { OPEN.add("m:" + nid); TAB = "inv"; localStorage.setItem("caseviewer.tab", TAB); });
   });
+  // 법원 사건의 접견 일정
+  if (act === "add-v" || act === "edit-v") {
+    const court = b.dataset.court, no = b.dataset.no, xid = extId(court, no);
+    const ensure = list => {
+      let ov = list.find(x => x.id === xid);
+      if (!ov) { ov = { id: xid, kind: "ext", court, case_no: no, schedules: [], progress: [], updated: nowTs(), deleted: false }; list.push(ov); }
+      else if (ov.deleted) { ov.deleted = false; touch(ov); }
+      ov.schedules = ov.schedules || [];
+      return ov;
+    };
+    const fix = v => ({ ...v, type: "접견", title: v.title || "접견" });
+    if (act === "add-v") return openSheet("접견 일정 추가", schedFields({ type: "접견" }, false), v =>
+      saveManual(list => ensure(list).schedules.push({ id: newId(), ...fix(v), updated: nowTs(), deleted: false })));
+    const ov = overlay({ court, case_no: no }), s = ov && live(ov.schedules).find(x => x.id === b.dataset.sid);
+    if (!s) return;
+    const upd = fn => saveManual(list => { const x = ensure(list).schedules.find(y => y.id === s.id); fn(x); touch(x); });
+    return openSheet("접견 일정 수정", schedFields(s, false), v => upd(x => Object.assign(x, fix(v))), () => upd(x => { x.deleted = true; }));
+  }
   if (!cur) return;
   if (act === "edit-case") return openSheet("사건 정보 수정", caseFields(cur), v =>
     saveManual(list => touch(Object.assign(findCase(list, id), v))));
@@ -551,13 +657,14 @@ $app.addEventListener("click", e => {
     return saveManual(list => { const c = findCase(list, id); c.deleted = true; touch(c); })
       .then(render).catch(err => { alert(err.message); render(); });
   }
-  if (act === "add-s") return openSheet("조사 일정 추가", schedFields(), v =>
-    saveManual(list => findCase(list, id).schedules.push({ id: newId(), ...v, updated: nowTs(), deleted: false })));
+  const sfix = v => ({ ...v, title: v.title || (v.type === "접견" ? "접견" : "조사") });
+  if (act === "add-s") return openSheet(`${b.dataset.type || "조사"} 일정 추가`, schedFields({ type: b.dataset.type || "조사" }), v =>
+    saveManual(list => findCase(list, id).schedules.push({ id: newId(), ...sfix(v), updated: nowTs(), deleted: false })));
   if (act === "edit-s") {
     const s = live(cur.schedules).find(x => x.id === b.dataset.sid);
     if (!s) return;
     const upd = fn => saveManual(list => { const x = findCase(list, id).schedules.find(y => y.id === s.id); fn(x); touch(x); });
-    return openSheet("조사 일정 수정", schedFields(s), v => upd(x => Object.assign(x, v)), () => upd(x => { x.deleted = true; }));
+    return openSheet(`${stype(s)} 일정 수정`, schedFields(s), v => upd(x => Object.assign(x, sfix(v))), () => upd(x => { x.deleted = true; }));
   }
   if (act === "add-p") return openSheet("진행상황 추가", progFields(), v => {
     if (!v.content) throw new Error("내용을 입력해 주세요.");
