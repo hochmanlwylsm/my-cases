@@ -91,6 +91,7 @@ border-radius:9px;line-height:1.25;white-space:nowrap;letter-spacing:-.4px}
 <div id="app"></div>
 <script>
 "use strict";
+const APP_VERSION = "2026-12-02.2";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -190,6 +191,13 @@ async function load(pw) {
   const env = await fetchEnvelope();
   try { DATA = await decrypt(env, pw); }
   catch (e) { throw new Error("비밀번호가 맞지 않습니다."); }
+  // 아이폰이 예전 화면을 캐시에 들고 있으면 새 화면으로 다시 열기 (버전당 한 번만)
+  const wv = DATA.web_version;
+  if (wv && wv !== APP_VERSION && sessionStorage.getItem("caseviewer.reloaded") !== wv) {
+    sessionStorage.setItem("caseviewer.reloaded", wv);
+    location.replace(location.pathname + "?v=" + encodeURIComponent(wv));
+    return;
+  }
   render();
 }
 
