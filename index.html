@@ -75,6 +75,15 @@ background:var(--card);color:var(--ink);margin-bottom:10px}
 .foot{margin-top:24px;text-align:center;color:var(--sub);font-size:12px}
 .foot button{font-size:13px;padding:6px 10px;margin-top:8px}
 a{color:var(--acc)}
+.tabs{position:sticky;top:0;z-index:5;display:flex;gap:3px;padding:3px;margin:0 0 12px;
+background:var(--line);border-radius:12px}
+.tabs button{flex:1 1 auto;border:0;background:transparent;color:var(--sub);padding:7px 4px;font-size:13px;font-weight:600;
+border-radius:9px;line-height:1.25;white-space:nowrap;letter-spacing:-.4px}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tabs .n{display:block;font-size:11.5px;font-weight:500;opacity:.8;font-variant-numeric:tabular-nums}
+.card.done{opacity:.72}
+.badge-done{font-size:11px;font-weight:700;color:var(--sub);border:1px solid var(--line);padding:0 6px;border-radius:5px;margin-left:6px}
+.nx{font-size:13px;color:var(--acc);font-weight:600}
 .tip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--sub);margin-bottom:12px}
 </style>
 </head>
@@ -87,6 +96,14 @@ const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 let DATA = null, FILTER = "전체", OPEN = new Set();
+const TABS = [
+  { id: "all", label: "전체", test: c => true },
+  { id: "up", label: "다가오는 기일", test: c => !c.done && !!split(c).next },
+  { id: "sent", label: "선고만 남음", test: c => !c.done && split(c).sentenceOnly },
+  { id: "done", label: "완료", test: c => !!c.done },
+];
+let TAB = localStorage.getItem("caseviewer.tab") || "all";
+if (!TABS.some(x => x.id === TAB)) TAB = "all";
 
 function repoInfo() {
   const owner = location.hostname.split(".")[0];
@@ -127,7 +144,18 @@ function split(c) {
   const t = todayStr();
   const past = c.hearings.filter(h => h.date < t || (h.date === t && h.result));
   const fut = c.hearings.filter(h => !past.includes(h));
-  return { last: past[past.length - 1], next: fut[0] };
+  return { last: past[past.length - 1], next: fut[0],
+           sentenceOnly: fut.length > 0 && fut.every(h => (h.kind || "").includes("선고")) };
+}
+
+// 진행 중(다음 기일 가까운 순) → 기일 없음 → 미조회 → 완료(최근 완료 순)
+function caseOrder(a, b) {
+  const rank = c => c.done ? 3 : split(c).next ? 0 : c.last_updated ? 1 : 2;
+  const ra = rank(a), rb = rank(b);
+  if (ra !== rb) return ra - rb;
+  if (ra === 0) { const na = split(a).next, nb = split(b).next; return (na.date + na.time).localeCompare(nb.date + nb.time); }
+  if (ra === 3) return (b.done_at || "").localeCompare(a.done_at || "");
+  return 0;
 }
 
 // ---------- 화면 ----------
@@ -170,50 +198,39 @@ function render() {
   const cats = ["전체", ...new Set(DATA.cases.map(c => c.category).filter(Boolean))];
   const cases = DATA.cases.filter(c => FILTER === "전체" || c.category === FILTER);
   const t = todayStr();
-
-  const upcoming = [];
-  cases.forEach(c => c.hearings.forEach(h => {
-    if (h.date > t || (h.date === t && !h.result)) upcoming.push({ h, c });
-  }));
-  upcoming.sort((a, b) => (a.h.date + a.h.time).localeCompare(b.h.date + b.h.time));
-
-  const sorted = [...cases].sort((a, b) => {
-    const na = split(a).next, nb = split(b).next;
-    if (na && nb) return (na.date + na.time).localeCompare(nb.date + nb.time);
-    return na ? -1 : nb ? 1 : 0;
-  });
+  const tab = TABS.find(x => x.id === TAB);
+  const sorted = cases.filter(tab.test).sort(caseOrder);
+  const nActive = DATA.cases.filter(c => !c.done).length;
 
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   let h = `<div class="wrap">
     <header><h1>내 사건</h1><button id="rf" class="icon-btn" aria-label="새로고침"><span>⟳</span></button></header>
-    <div class="meta">PC 업데이트 ${esc(DATA.generated)} · 사건 ${DATA.cases.length}건</div>`;
+    <div class="meta">PC 업데이트 ${esc(DATA.generated)} · 진행 중 ${nActive}건 · 완료 ${DATA.cases.length - nActive}건</div>`;
   if (!standalone && !localStorage.getItem("caseviewer.tipdone"))
     h += `<div class="tip">Safari 아래쪽 공유 버튼 → <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요. <a href="#" id="tipx">닫기</a></div>`;
   if (cats.length > 2)
     h += `<div class="chips">${cats.map(x => `<button class="chip ${x === FILTER ? "on" : ""}" data-f="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
 
-  h += `<h2>다가오는 기일</h2>`;
-  h += upcoming.length ? `<div class="list">${upcoming.map(({ h: x, c }) => {
-      const d = days(x.date);
-      return `<div class="row"><span class="dd ${d <= rd ? "hot" : ""}">${ddStr(d)}</span>
-        <div class="grow"><div class="t">${c.category ? `<span class="cat">${esc(c.category)}</span>` : ""}${esc(c.case_name)}</div>
-        <div class="s">${esc(x.date.slice(5).replace("-", "."))}(${wd(x.date)}) ${esc(x.time)} · ${esc(x.kind)}${x.place ? " · " + esc(x.place) : ""}</div></div></div>`;
-    }).join("")}</div>` : `<div class="list"><div class="empty">예정된 기일이 없습니다</div></div>`;
+  h += `<div class="tabs">${TABS.map(x => `<button class="${x.id === TAB ? "on" : ""}" data-tab="${x.id}">${esc(x.label)}<span class="n">${cases.filter(x.test).length}</span></button>`).join("")}</div>`;
 
-  h += `<h2>사건별 현황</h2>`;
+  const EMPTY = { all: "사건이 없습니다", up: "예정된 기일이 없습니다", sent: "선고기일만 남은 사건이 없습니다",
+                  done: "완료된 사건이 없습니다<br><span class=s>PC 프로그램에서 사건을 선택하고 [✔ 완료]를 누르면 여기로 옵니다</span>" };
   h += sorted.map(c => {
     const { last, next } = split(c);
-    const d = next ? days(next.date) : null;
+    const d = next && !c.done ? days(next.date) : null;
+    const nextLine = next && !c.done && TAB !== "all"
+      ? `<div class="nx">${esc(next.date.slice(5).replace("-", "."))}(${wd(next.date)}) ${esc(next.time)} · ${esc(next.kind)}</div>` : "";
     const id = c.court + c.case_no;
     const recentChg = c.changes && c.changes.length && c.changes[0];
     const isNew = recentChg && recentChg.at.slice(0, 10) >= new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
     const info = Object.entries(c.info || {}).filter(([k]) => k !== "사건명");
-    return `<div class="card ${OPEN.has(id) ? "open" : ""}" data-id="${esc(id)}">
-      <div class="head"><span class="dd ${d === null ? "none" : d <= rd ? "hot" : ""}">${d === null ? "–" : ddStr(d)}</span>
-        <div class="grow"><div class="t">${c.category ? `<span class="cat">${esc(c.category)}</span>` : ""}${esc(c.case_name)}${isNew ? `<span class="badge-new">NEW</span>` : ""}</div>
-        <div class="s">${esc(c.party)} · ${esc(c.case_no)}</div></div></div>
+    return `<div class="card ${OPEN.has(id) ? "open" : ""} ${c.done ? "done" : ""}" data-id="${esc(id)}">
+      <div class="head"><span class="dd ${d === null ? "none" : d <= rd ? "hot" : ""}">${c.done ? "완료" : d === null ? "–" : ddStr(d)}</span>
+        <div class="grow"><div class="t">${c.category ? `<span class="cat">${esc(c.category)}</span>` : ""}${esc(c.case_name)}${isNew && !c.done ? `<span class="badge-new">NEW</span>` : ""}${c.done && TAB !== "done" ? `<span class="badge-done">완료</span>` : ""}</div>
+        ${nextLine}<div class="s">${esc(c.party)} · ${esc(c.case_no)}${c.done && c.done_at ? " · " + esc(c.done_at) + " 완료" : ""}</div></div></div>
       <div class="body">
         <div class="kv">
+          ${c.done ? `<b>상태</b><span>완료된 사건${c.done_at ? " (" + esc(c.done_at) + ")" : ""}</span>` : ""}
           <b>다음 기일</b><span>${next ? `${esc(next.date)}(${wd(next.date)}) ${esc(next.time)} ${esc(next.kind)}${next.place ? "<br><span class=s>" + esc(next.place) + "</span>" : ""}` : "<span class=s>없음</span>"}</span>
           <b>지난 기일</b><span>${last ? `${esc(last.date)} ${esc(last.kind)}${last.result ? " → " + esc(last.result) : ""}` : "<span class=s>없음</span>"}</span>
           <b>법원</b><span>${esc(c.court)} ${esc(c.case_no)}</span>
@@ -229,7 +246,7 @@ function render() {
         ${c.progress.length ? `<div class="sub-h">진행내용 (최근 ${Math.min(15, c.progress.length)})</div><div class="tl">${c.progress.slice(-15).reverse().map(p =>
           `<div><span class="d">${esc(p.date)}</span><span>${esc(p.content)}${p.result ? " <span class=s>(" + esc(p.result) + ")</span>" : ""}</span></div>`).join("")}</div>` : ""}
       </div></div>`;
-  }).join("") || `<div class="empty">사건이 없습니다</div>`;
+  }).join("") || `<div class="list"><div class="empty">${EMPTY[TAB]}</div></div>`;
 
   h += `<div class="foot">대법원 나의사건검색 기준 · 참고용(법적 효력 없음)<br>
     <button id="lo">이 기기에서 비밀번호 지우기</button></div></div>`;
@@ -240,6 +257,9 @@ function render() {
   const tx = document.getElementById("tipx");
   if (tx) tx.onclick = e => { e.preventDefault(); localStorage.setItem("caseviewer.tipdone", "1"); render(); };
   document.querySelectorAll(".chip").forEach(b => b.onclick = () => { FILTER = b.dataset.f; render(); });
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+    TAB = b.dataset.tab; localStorage.setItem("caseviewer.tab", TAB); render(); window.scrollTo(0, 0);
+  });
   document.querySelectorAll(".card .head").forEach(el => el.onclick = () => {
     const card = el.parentElement, id = card.dataset.id;
     OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id);
