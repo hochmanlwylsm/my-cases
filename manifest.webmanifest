@@ -1,0 +1,10 @@
+{
+  "name": "내 사건",
+  "short_name": "내 사건",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#2456d6",
+  "icons": [{ "src": "icon.png", "sizes": "180x180", "type": "image/png" }]
+}
