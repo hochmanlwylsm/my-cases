@@ -120,6 +120,7 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 .cal .n{font-size:12.5px;font-weight:600;display:inline-block;min-width:20px;text-align:center;border-radius:999px}
 .cal .day.today .n{background:var(--ink);color:var(--bg)!important}
 .cal .ev{font-size:10px;line-height:1.25;font-weight:700;border-radius:4px;padding:1px 3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal .ev i{display:block;font-style:normal;font-weight:500;font-size:9px;opacity:.85;white-space:normal;word-break:keep-all;letter-spacing:-.3px}
 .cal .more{font-size:10px;color:var(--sub);padding-left:3px}
 .legend{display:flex;gap:6px;justify-content:center;margin:10px 0 4px;font-size:12px}
 .icon-btn.on{background:var(--ink);color:var(--bg)}
@@ -129,7 +130,7 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 <div id="app"></div>
 <script>
 "use strict";
-const APP_VERSION = "2026-12-02.5";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
+const APP_VERSION = "2026-12-02.6";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw", TKEY = "caseviewer.token";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -285,15 +286,34 @@ function viewCases() {
 
 // 캘린더용 전체 일정
 const standaloneVisits = () => MANUAL.filter(x => x.kind === "visit" && !x.deleted && x.date);
+// '서울동부지방법원' -> '서울동부지법', '수원지방법원 성남지원' -> '성남지원'
+function shortCourt(n) {
+  n = (n || "").trim();
+  if (n.includes(" ") && /(지원|시법원|군법원)$/.test(n)) return n.split(/\s+/).pop();
+  return n.replace(/지방법원$/, "지법").replace(/고등법원$/, "고법");
+}
+// 휴대폰 달력 칸용 더 짧은 이름: 서울동부지법 -> 동부지법, 서초경찰서 -> 서초서, 서울구치소 그대로
+const tiny = s => (s || "").replace(/^서울(?=..지법$)/, "").replace(/경찰서$/, "서");
+const firstWord = s => (s || "").trim().split(/\s+/)[0] || "";
 function allEvents(cases, withVisits = true) {
   const out = [];
-  if (withVisits) for (const v of standaloneVisits())
-    out.push({ name: v.title || "", party: v.client, type: "접견", date: v.date, time: v.time || "", title: v.title || "접견", place: v.place, result: v.result, vid: v.id });
+  const courtOf = {};
+  for (const c of cases) if (!c._m && !c.done && c.party) courtOf[c.party.trim()] ??= c.court;
+  if (withVisits) for (const v of standaloneVisits()) {
+    const court = courtOf[(v.client || "").trim()] || "";
+    out.push({ name: v.title || "", party: v.client, type: "접견", date: v.date, time: v.time || "", title: v.title || "접견", place: v.place, result: v.result, vid: v.id,
+               court, where: shortCourt(court) || firstWord(v.place) });
+  }
   for (const c of cases) {
     const base = { name: c.case_name || c.party, party: c.party, cat: c.category, done: !!c.done };
-    if (c._m) { for (const h of c.hearings) out.push({ ...base, type: h.type, date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result }); continue; }
-    for (const h of c.hearings) if (!isCancelled(h)) out.push({ ...base, type: "기일", date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result });
-    for (const s of c._visits) out.push({ ...base, type: "접견", date: s.date, time: s.time || "", title: s.title, place: s.place, result: s.result });
+    if (c._m) {
+      for (const h of c.hearings) out.push({ ...base, type: h.type, date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result, court: c.agency,
+        where: h.type === "접견" ? (firstWord(h.place) || firstWord(c.agency)) : (firstWord(c.agency) || firstWord(h.place)) });
+      continue;
+    }
+    const cb = { court: c.court, where: shortCourt(c.court) };
+    for (const h of c.hearings) if (!isCancelled(h)) out.push({ ...base, ...cb, type: "기일", date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result });
+    for (const s of c._visits) out.push({ ...base, ...cb, type: "접견", date: s.date, time: s.time || "", title: s.title, place: s.place, result: s.result });
   }
   return out.sort((a, b) => (a.date + (a.time || "99")).localeCompare(b.date + (b.time || "99")));
 }
@@ -436,14 +456,14 @@ function calendarView(cases) {
     const cls = [d.getMonth() !== CAL_M ? "out" : "", ds === t ? "today" : "", ds === CAL_SEL ? "sel" : "",
                  d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : ""].join(" ");
     h += `<div class="day ${cls}" data-cal="${ds}"><span class="n">${d.getDate()}</span>
-      ${es.slice(0, 3).map(e => `<div class="ev ty-${e.type}">${esc(e.party || e.name)}</div>`).join("")}
-      ${es.length > 3 ? `<div class="more">+${es.length - 3}</div>` : ""}</div>`;
+      ${es.slice(0, 2).map(e => `<div class="ev ty-${e.type}">${esc(e.party || e.name)}${e.where ? `<i>${esc(tiny(e.where))}</i>` : ""}</div>`).join("")}
+      ${es.length > 2 ? `<div class="more">+${es.length - 2}</div>` : ""}</div>`;
   }
   h += `</div><div class="legend">${["기일", "조사", "접견"].map(x => `<span class="ty ty-${x}">${TYPE_LABEL[x]}</span>`).join("")}</div>`;
   const sel = byDay[CAL_SEL] || [];
   h += `<h2>${esc(CAL_SEL.slice(5).replace("-", "."))}(${wd(CAL_SEL)}) 일정 ${sel.length}건</h2>`;
   h += `<div class="list">${sel.map(e => `<div class="row ${e.vid ? "tap" : ""}" ${e.vid ? `data-act="edit-visit" data-vid="${esc(e.vid)}"` : ""}><div class="grow">
-      <div class="t"><span class="ty ty-${e.type}">${TYPE_LABEL[e.type]}</span>${esc(e.time || "시간 미정")} ${esc(e.party || e.name)}</div>
+      <div class="t"><span class="ty ty-${e.type}">${TYPE_LABEL[e.type]}</span>${esc(e.time || "시간 미정")} ${esc(e.party || e.name)}${e.court ? ` <span class="s" style="font-weight:600">· ${esc(e.court)}</span>` : ""}</div>
       <div class="s">${[e.party ? e.name : "", e.title].filter((x, i, a) => x && x !== e.party && x !== "접견" && a.indexOf(x) === i).map(esc).join(" · ")}${e.place ? " · " + esc(e.place) : ""}${e.result ? " → " + esc(e.result) : ""}</div>
     </div></div>`).join("") || `<div class="empty">일정이 없습니다</div>`}</div>
     <button class="primary" data-act="new-visit" data-date="${esc(CAL_SEL)}" style="width:100%;margin-top:10px">＋ 이 날짜에 접견 등록</button>`;
