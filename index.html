@@ -130,7 +130,7 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 <div id="app"></div>
 <script>
 "use strict";
-const APP_VERSION = "2026-12-02.7";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
+const APP_VERSION = "2026-12-02.8";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw", TKEY = "caseviewer.token";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -159,16 +159,22 @@ function repoInfo() {
   return { owner, repo };
 }
 const apiUrl = path => { const { owner, repo } = repoInfo(); return `https://api.github.com/repos/${owner}/${repo}/contents/${path}`; };
+// 데이터 파일은 'data' 브랜치에 둔다 (main 에 커밋이 쌓이면 GitHub Pages 화면 배포가 계속 취소되기 때문)
+const DATA_BRANCH = "data";
+const dataUrl = (path, ref = DATA_BRANCH) => `${apiUrl(path)}?ref=${ref}&t=${Date.now()}`;
 const authHeaders = () => token() ? { Authorization: `Bearer ${token()}` } : {};
 
 // ---------- 파일 읽기 ----------
 async function fetchEnc(path, required) {
   // 1) GitHub API (항상 최신)  2) 실패 시 같은 사이트의 파일
   try {
-    const r = await fetch(`${apiUrl(path)}?t=${Date.now()}`,
-      { headers: { Accept: "application/vnd.github.raw+json", ...authHeaders() }, cache: "no-store" });
-    if (r.ok) return await r.json();
-    if (r.status === 404 && !required) return null;
+    for (const ref of [DATA_BRANCH, "main"]) {  // data 브랜치가 아직 없으면(예전 설정) main
+      const r = await fetch(dataUrl(path, ref),
+        { headers: { Accept: "application/vnd.github.raw+json", ...authHeaders() }, cache: "no-store" });
+      if (r.ok) return await r.json();
+      if (r.status !== 404) break;
+    }
+    if (!required) return null;
   } catch (e) {}
   const r = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
   if (r.ok) return await r.json();
@@ -221,7 +227,7 @@ const newId = () => { const a = crypto.getRandomValues(new Uint8Array(5)); retur
 const live = arr => (arr || []).filter(x => !x.deleted);
 
 async function fetchManualForWrite() {
-  const r = await fetch(`${apiUrl("manual.enc.json")}?t=${Date.now()}`, { headers: authHeaders(), cache: "no-store" });
+  const r = await fetch(dataUrl("manual.enc.json"), { headers: authHeaders(), cache: "no-store" });
   if (r.status === 404) return { items: [], sha: null, salt: null };
   if (r.status === 401) throw new Error("입력용 토큰이 올바르지 않거나 만료되었습니다. 아래 '입력 기능 설정'에서 다시 넣어 주세요.");
   if (!r.ok) throw new Error(`GitHub 오류 ${r.status}`);
@@ -238,7 +244,7 @@ async function saveManual(mutate) {
     const merged = JSON.parse(JSON.stringify(mergeItems(items, MANUAL)));
     mutate(merged);
     const env = await encrypt(merged, pw(), salt);
-    const body = { message: "직접 입력 사건 업데이트 (아이폰)", content: btoa(JSON.stringify(env)) };
+    const body = { message: "직접 입력 사건 업데이트 (아이폰)", content: btoa(JSON.stringify(env)), branch: DATA_BRANCH };
     if (sha) body.sha = sha;
     const r = await fetch(apiUrl("manual.enc.json"), { method: "PUT", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (r.ok) { MANUAL = merged; MANUAL_ERR = ""; return; }
@@ -349,12 +355,17 @@ async function load(password) {
   const [env, menv] = await Promise.all([fetchEnc("data.enc.json", true), fetchEnc("manual.enc.json", false).catch(() => null)]);
   try { DATA = await decrypt(env, password); }
   catch (e) { throw new Error("비밀번호가 맞지 않습니다."); }
-  // 아이폰이 예전 화면을 캐시에 들고 있으면 새 화면으로 다시 열기 (버전당 한 번만)
+  // 아이폰이 예전 화면을 들고 있으면 새 화면으로 다시 열기.
+  // GitHub Pages 배포가 늦으면 다시 열어도 예전 화면일 수 있어서, 1분 지나면 또 시도한다 (무한 반복 방지)
   const wv = DATA.web_version;
-  if (wv && wv !== APP_VERSION && sessionStorage.getItem("caseviewer.reloaded") !== wv) {
-    sessionStorage.setItem("caseviewer.reloaded", wv);
-    location.replace(location.pathname + "?v=" + encodeURIComponent(wv));
-    return;
+  if (wv && wv !== APP_VERSION) {
+    let last = {};
+    try { last = JSON.parse(localStorage.getItem("caseviewer.reloaded") || "{}"); } catch (e) {}
+    if (last.v !== wv || Date.now() - (last.at || 0) > 60_000) {
+      localStorage.setItem("caseviewer.reloaded", JSON.stringify({ v: wv, at: Date.now() }));
+      location.replace(location.pathname + "?v=" + encodeURIComponent(wv) + "&r=" + Date.now());
+      return;
+    }
   }
   MANUAL_ERR = "";
   if (menv) {
