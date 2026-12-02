@@ -130,7 +130,7 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 <div id="app"></div>
 <script>
 "use strict";
-const APP_VERSION = "2026-12-02.6";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
+const APP_VERSION = "2026-12-02.7";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw", TKEY = "caseviewer.token";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -302,7 +302,7 @@ function allEvents(cases, withVisits = true) {
   if (withVisits) for (const v of standaloneVisits()) {
     const court = courtOf[(v.client || "").trim()] || "";
     out.push({ name: v.title || "", party: v.client, type: "접견", date: v.date, time: v.time || "", title: v.title || "접견", place: v.place, result: v.result, vid: v.id,
-               court, where: shortCourt(court) || firstWord(v.place) });
+               court, where: firstWord(v.place) || shortCourt(court) });
   }
   for (const c of cases) {
     const base = { name: c.case_name || c.party, party: c.party, cat: c.category, done: !!c.done };
@@ -313,7 +313,8 @@ function allEvents(cases, withVisits = true) {
     }
     const cb = { court: c.court, where: shortCourt(c.court) };
     for (const h of c.hearings) if (!isCancelled(h)) out.push({ ...base, ...cb, type: "기일", date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result });
-    for (const s of c._visits) out.push({ ...base, ...cb, type: "접견", date: s.date, time: s.time || "", title: s.title, place: s.place, result: s.result });
+    for (const s of c._visits) out.push({ ...base, ...cb, where: firstWord(s.place) || cb.where, type: "접견", date: s.date, time: s.time || "",
+      title: s.title, place: s.place, result: s.result, ov: { court: c.court, no: c.case_no, sid: s.id } });
   }
   return out.sort((a, b) => (a.date + (a.time || "99")).localeCompare(b.date + (b.time || "99")));
 }
@@ -462,9 +463,14 @@ function calendarView(cases) {
   h += `</div><div class="legend">${["기일", "조사", "접견"].map(x => `<span class="ty ty-${x}">${TYPE_LABEL[x]}</span>`).join("")}</div>`;
   const sel = byDay[CAL_SEL] || [];
   h += `<h2>${esc(CAL_SEL.slice(5).replace("-", "."))}(${wd(CAL_SEL)}) 일정 ${sel.length}건</h2>`;
-  h += `<div class="list">${sel.map(e => `<div class="row ${e.vid ? "tap" : ""}" ${e.vid ? `data-act="edit-visit" data-vid="${esc(e.vid)}"` : ""}><div class="grow">
-      <div class="t"><span class="ty ty-${e.type}">${TYPE_LABEL[e.type]}</span>${esc(e.time || "시간 미정")} ${esc(e.party || e.name)}${e.court ? ` <span class="s" style="font-weight:600">· ${esc(e.court)}</span>` : ""}</div>
-      <div class="s">${[e.party ? e.name : "", e.title].filter((x, i, a) => x && x !== e.party && x !== "접견" && a.indexOf(x) === i).map(esc).join(" · ")}${e.place ? " · " + esc(e.place) : ""}${e.result ? " → " + esc(e.result) : ""}</div>
+  // 접견은 눌러서 수정/삭제 (사건 없이 등록한 접견 / 법원 사건에 붙인 접견 모두)
+  const tapAttr = e => e.vid ? `data-act="edit-visit" data-vid="${esc(e.vid)}"`
+    : e.ov ? `data-act="edit-v" data-court="${esc(e.ov.court)}" data-no="${esc(e.ov.no)}" data-sid="${esc(e.ov.sid)}"` : "";
+  // 굵게 보이는 장소: 접견은 구치소 등 장소, 그 밖에는 법원/수사기관
+  const mainWhere = e => e.type === "접견" ? (e.place || e.court) : e.court;
+  h += `<div class="list">${sel.map(e => `<div class="row ${tapAttr(e) ? "tap" : ""}" ${tapAttr(e)}><div class="grow">
+      <div class="t"><span class="ty ty-${e.type}">${TYPE_LABEL[e.type]}</span>${esc(e.time || "시간 미정")} ${esc(e.party || e.name)}${mainWhere(e) ? ` <span class="s" style="font-weight:600">· ${esc(mainWhere(e))}</span>` : ""}</div>
+      <div class="s">${[e.party ? e.name : "", e.title].filter((x, i, a) => x && x !== e.party && x !== "접견" && a.indexOf(x) === i).map(esc).join(" · ")}${e.place && e.place !== mainWhere(e) ? " · " + esc(e.place) : e.type === "접견" && e.court ? " · " + esc(e.court) : ""}${e.result ? " → " + esc(e.result) : ""}</div>
     </div></div>`).join("") || `<div class="empty">일정이 없습니다</div>`}</div>
     <button class="primary" data-act="new-visit" data-date="${esc(CAL_SEL)}" style="width:100%;margin-top:10px">＋ 이 날짜에 접견 등록</button>`;
   return h;
