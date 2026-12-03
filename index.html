@@ -138,7 +138,7 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 <div id="app"></div>
 <script>
 "use strict";
-const APP_VERSION = "2026-12-03.5";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
+const APP_VERSION = "2026-12-03.6";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw", TKEY = "caseviewer.token";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -189,7 +189,7 @@ function feeText(c, f) {
 }
 const feeLine = p => p.paid ? `지급 완료 ${fmtWon(received(p))}${p.paid_at ? " (" + p.paid_at + ")" : ""}` : "미지급";
 const expLine = p => p.skipped ? "청구 안 함" : !p.claimed ? "미청구"
-  : `청구함${p.claimed_at ? "(" + p.claimed_at + ")" : ""}${p.amount ? " " + fmtWon(won(p.amount)) : ""} · ${p.paid ? "지급 완료" + (p.paid_at ? " (" + p.paid_at + ")" : "") : "지급 대기"}`;
+  : `청구함${p.claimed_at ? "(" + p.claimed_at + ")" : ""}${p.amount ? " " + fmtWon(won(p.amount)) : ""} · ${p.paid ? "지급 완료" + (received(p) ? " " + fmtWon(received(p)) : "") + (p.paid_at ? " (" + p.paid_at + ")" : "") : "지급 대기"}`;
 function feeTotals(year) {
   const o = { fee: 0, exp: 0, wn: 0, wa: 0 };
   for (const f of MANUAL) {
@@ -835,6 +835,7 @@ $app.addEventListener("click", e => {
       { k: "exp_amount", label: "실비 · 청구액", type: "text", val: ex.amount, ph: "예: 150000" },
       { k: "exp_paid", label: "실비 · 지급 여부", type: "select", options: ["no", "yes"], labels: YN("미지급", "지급 완료"), val: ex.paid ? "yes" : "no" },
       { k: "exp_paid_at", label: "실비 · 지급일", type: "date", val: ex.paid_at },
+      { k: "exp_paid_amount", label: "실비 · 실제 지급액", type: "text", val: ex.paid_amount, ph: "비워두면 청구액으로 계산" },
       { k: "memo", label: "메모 (선택)", val: (f0 || {}).memo },
     ];
     fields[3].hint = `${ok ? "✔ 실비 청구 가능" : "✖ 아직 실비 청구 불가"} - ${why}`;
@@ -848,7 +849,8 @@ $app.addEventListener("click", e => {
         paid_amount: fp ? money(v.fee_paid_amount, "국선보수 지급액") : "" } };
       const ep = v.exp_paid === "yes", ec = v.exp_claimed === "yes" || ep;  // 지급됐으면 청구한 것
       out.exp = ec ? { ...EMPTY_PART, claimed: true, claimed_at: v.exp_claimed_at || todayStr(),
-        amount: money(v.exp_amount, "실비 청구액"), paid: ep, paid_at: ep ? (v.exp_paid_at || todayStr()) : "" } : { ...EMPTY_PART, skipped: v.exp_claimed === "skip" };
+        amount: money(v.exp_amount, "실비 청구액"), paid: ep, paid_at: ep ? (v.exp_paid_at || todayStr()) : "",
+        paid_amount: ep ? money(v.exp_paid_amount, "실비 지급액") : "" } : { ...EMPTY_PART, skipped: v.exp_claimed === "skip" };
       out.memo = v.memo || "";
       return saveManual(list => {
         let f = list.find(x => x.id === feeId(c));
