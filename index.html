@@ -103,12 +103,13 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 .sheet small{display:block;margin-top:3px;font-size:12px}
 .sheet-btns{display:flex;gap:8px;margin-top:12px}.sheet-btns button{padding:12px 16px}
 .foot button{margin:8px 3px 0}
-:root{--c-기일:#2456d6;--b-기일:#e8eefc;--c-조사:#c2620a;--b-조사:#fdf0dc;--c-접견:#047857;--b-접견:#dcf5ea;--c-열람복사:#6d28d9;--b-열람복사:#efe9fd}
-@media (prefers-color-scheme:dark){:root{--c-기일:#8aa9ff;--b-기일:#1e2a4a;--c-조사:#fbbf24;--b-조사:#3a2a10;--c-접견:#34d399;--b-접견:#0f3326;--c-열람복사:#c4b5fd;--b-열람복사:#2a1f45}}
+:root{--c-기일:#2456d6;--b-기일:#e8eefc;--c-조사:#c2620a;--b-조사:#fdf0dc;--c-접견:#047857;--b-접견:#dcf5ea;--c-열람복사:#6d28d9;--b-열람복사:#efe9fd;--c-상담:#be185d;--b-상담:#fce7f3}
+@media (prefers-color-scheme:dark){:root{--c-기일:#8aa9ff;--b-기일:#1e2a4a;--c-조사:#fbbf24;--b-조사:#3a2a10;--c-접견:#34d399;--b-접견:#0f3326;--c-열람복사:#c4b5fd;--b-열람복사:#2a1f45;--c-상담:#f9a8d4;--b-상담:#3f1d2e}}
 .ty{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;margin-right:5px;vertical-align:1px}
-.ty-기일{color:var(--c-기일);background:var(--b-기일)}.ty-조사{color:var(--c-조사);background:var(--b-조사)}.ty-접견{color:var(--c-접견);background:var(--b-접견)}.ty-열람복사{color:var(--c-열람복사);background:var(--b-열람복사)}
-.mini.v{color:var(--c-접견)}.mini.i{color:var(--c-조사)}.mini.r{color:var(--c-열람복사)}
-.addrow{display:flex;gap:6px;margin-top:10px}.addrow button{flex:1;padding:11px 4px;font-weight:700;border:0}
+.ty-기일{color:var(--c-기일);background:var(--b-기일)}.ty-조사{color:var(--c-조사);background:var(--b-조사)}.ty-접견{color:var(--c-접견);background:var(--b-접견)}.ty-열람복사{color:var(--c-열람복사);background:var(--b-열람복사)}.ty-상담{color:var(--c-상담);background:var(--b-상담)}
+.mini.v{color:var(--c-접견)}.mini.i{color:var(--c-조사)}.mini.r{color:var(--c-열람복사)}.mini.c{color:var(--c-상담)}
+.addrow{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}.addrow button{padding:11px 2px;font-weight:700;border:0;font-size:13px;letter-spacing:-.3px}
+.pick-h{font-size:13px;color:var(--sub);margin:14px 2px 6px}
 .cal-h{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
 .cal-h b{flex:1;text-align:center;font-size:18px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -131,7 +132,7 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 <div id="app"></div>
 <script>
 "use strict";
-const APP_VERSION = "2026-12-03.1";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
+const APP_VERSION = "2026-12-03.2";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw", TKEY = "caseviewer.token";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -148,13 +149,14 @@ const TABS = [
 ];
 let VIEW = localStorage.getItem("caseviewer.view") === "cal" ? "cal" : "list";
 let CAL_Y = new Date().getFullYear(), CAL_M = new Date().getMonth(), CAL_SEL = null;
-const TYPE_LABEL = { 기일: "법원 기일", 조사: "경찰조사", 접견: "접견", 열람복사: "열람복사" };
-const SCHED_TYPES = ["조사", "접견", "열람복사"];  // 직접 입력하는 일정 종류 (PC 와 같음)
-const TYPE_ICON = { 접견: "🤝", 조사: "🚓", 열람복사: "📄" };
+const TYPE_LABEL = { 기일: "법원 기일", 조사: "경찰조사", 접견: "접견", 상담: "상담", 열람복사: "열람복사" };
+const SCHED_TYPES = ["조사", "접견", "상담", "열람복사"];  // 기타일정 종류와 순서 (PC 와 같음)
+const TYPE_ICON = { 조사: "🚓", 접견: "🤝", 상담: "💬", 열람복사: "📄" };
 const vtype = v => v.type || "접견";  // 의뢰인 이름으로 등록한 일정 (예전 것은 모두 접견)
 const PH = {
   접견: { title: "예: 화상접견, 합의서 서명", place: "예: 서울구치소" },
   조사: { title: "예: 피의자 조사, 고소인 조사, 대질조사", place: "예: 서초경찰서 경제팀 3층" },
+  상담: { title: "예: 첫 상담, 전화 상담, 합의 관련 상담", place: "예: 사무실, 전화, 줌" },
   열람복사: { title: "예: 수사기록 열람복사, 증거기록 복사", place: "예: 서울중앙공소청 기록계" },
 };
 let TAB = localStorage.getItem("caseviewer.tab") || "all";
@@ -480,21 +482,21 @@ function calendarView(cases) {
       ${es.slice(0, 2).map(e => `<div class="ev ty-${e.type}">${esc(e.party || e.name)}${e.where ? `<i>${esc(tiny(e.where))}</i>` : ""}</div>`).join("")}
       ${es.length > 2 ? `<div class="more">+${es.length - 2}</div>` : ""}</div>`;
   }
-  h += `</div><div class="legend">${["기일", "접견", "조사", "열람복사"].map(x => `<span class="ty ty-${x}">${TYPE_LABEL[x]}</span>`).join("")}</div>`;
+  h += `</div><div class="legend">${["기일", ...SCHED_TYPES].map(x => `<span class="ty ty-${x}">${TYPE_LABEL[x]}</span>`).join("")}</div>`;
   const sel = byDay[CAL_SEL] || [];
   h += `<h2>${esc(CAL_SEL.slice(5).replace("-", "."))}(${wd(CAL_SEL)}) 일정 ${sel.length}건</h2>`;
   // 접견은 눌러서 수정/삭제 (사건 없이 등록한 접견 / 법원 사건에 붙인 접견 모두)
   const tapAttr = e => e.vid ? `data-act="edit-visit" data-vid="${esc(e.vid)}"`
     : e.ov ? `data-act="edit-v" data-court="${esc(e.ov.court)}" data-no="${esc(e.ov.no)}" data-sid="${esc(e.ov.sid)}"` : "";
   // 굵게 보이는 장소: 접견·열람복사·이름으로 등록한 조사는 장소(구치소·공소청·경찰서), 그 밖에는 법원/수사기관
-  const placeFirst = e => e.type === "접견" || e.type === "열람복사" || (e.vid && e.type === "조사");
+  const placeFirst = e => e.type === "접견" || e.type === "상담" || e.type === "열람복사" || (e.vid && e.type === "조사");
   const mainWhere = e => placeFirst(e) ? (e.place || e.court) : e.court;
   h += `<div class="list">${sel.map(e => `<div class="row ${tapAttr(e) ? "tap" : ""}" ${tapAttr(e)}><div class="grow">
       <div class="t"><span class="ty ty-${e.type}">${TYPE_LABEL[e.type]}</span>${esc(e.time || "시간 미정")} ${esc(e.party || e.name)}${mainWhere(e) ? ` <span class="s" style="font-weight:600">· ${esc(mainWhere(e))}</span>` : ""}</div>
       <div class="s">${[e.party ? e.name : "", e.title].filter((x, i, a) => x && x !== e.party && x !== e.type && x !== TYPE_LABEL[e.type] && a.indexOf(x) === i).map(esc).join(" · ")}${e.place && e.place !== mainWhere(e) ? " · " + esc(e.place) : placeFirst(e) && e.court && e.court !== mainWhere(e) ? " · " + esc(e.court) : ""}${e.result ? " → " + esc(e.result) : ""}</div>
     </div></div>`).join("") || `<div class="empty">일정이 없습니다</div>`}</div>
-    <div class="s" style="margin-top:12px">이 날짜에 등록</div>
-    <div class="addrow">${["접견", "조사", "열람복사"].map(t => `<button class="ty-${t}" data-act="new-visit" data-type="${t}" data-date="${esc(CAL_SEL)}">＋ ${TYPE_LABEL[t]}</button>`).join("")}</div>`;
+    <div class="s" style="margin-top:12px">이 날짜에 기타일정 등록</div>
+    <div class="addrow">${SCHED_TYPES.map(t => `<button class="ty-${t}" data-act="new-visit" data-type="${t}" data-date="${esc(CAL_SEL)}">＋ ${TYPE_LABEL[t]}</button>`).join("")}</div>`;
   return h;
 }
 
@@ -531,9 +533,10 @@ function courtCard(c, rd, t) {
       ${(c.changes || []).slice(0, 3).map(ch => `<div class="chg"><b>변경 ${esc(ch.at)}</b><ul>${ch.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}
       ${c.hearings.length ? `<div class="sub-h">기일 (${c.hearings.length})</div><div class="tl">${[...c.hearings].reverse().map(x =>
         `<div><span class="d ${isUpcoming(x, t) ? "future" : ""}">${esc(x.date)}</span><span>${esc(x.time)} ${esc(x.kind)}${x.result ? " → " + esc(x.result) : ""}</span></div>`).join("")}</div>` : ""}
-      <div class="sub-h row-h">접견·조사·열람복사 (${c._visits.length + c._named.length})<span>
-        <button class="mini v" data-act="new-visit" data-type="접견" data-client="${esc(c.party)}">＋ 접견</button>
+      <div class="sub-h row-h">기타일정 (${c._visits.length + c._named.length})<span>
         <button class="mini i" data-act="new-visit" data-type="조사" data-client="${esc(c.party)}">＋ 조사</button>
+        <button class="mini v" data-act="new-visit" data-type="접견" data-client="${esc(c.party)}">＋ 접견</button>
+        <button class="mini c" data-act="new-visit" data-type="상담" data-client="${esc(c.party)}">＋ 상담</button>
         <button class="mini r" data-act="new-visit" data-type="열람복사" data-client="${esc(c.party)}">＋ 열람</button></span></div>
       <div class="tl">${[...c._visits.map(s => ({ ...s, _ov: 1 })), ...c._named].sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).map(s =>
         `<div class="tap" ${s._ov ? `data-act="edit-v" data-court="${esc(c.court)}" data-no="${esc(c.case_no)}" data-sid="${esc(s.id)}"` : `data-act="edit-visit" data-vid="${esc(s.id)}"`}>
@@ -565,6 +568,7 @@ function manualCard(c, rd, t) {
       </div>
       <div class="sub-h row-h">일정 (${ss.length})<span><button class="mini i" data-act="add-s" data-type="조사" data-id="${esc(c.id)}">＋ 조사</button>
         <button class="mini v" data-act="add-s" data-type="접견" data-id="${esc(c.id)}">＋ 접견</button>
+        <button class="mini c" data-act="add-s" data-type="상담" data-id="${esc(c.id)}">＋ 상담</button>
         <button class="mini r" data-act="add-s" data-type="열람복사" data-id="${esc(c.id)}">＋ 열람</button></span></div>
       <div class="tl">${ss.map(s => `<div class="tap" data-act="edit-s" data-id="${esc(c.id)}" data-sid="${esc(s.id)}">
           <span class="d ${isUpcoming(s, t) ? "future" : ""}">${esc(s.date)}</span>
@@ -650,7 +654,7 @@ function visitFields(v = {}) {
     ...standaloneVisits().map(x => x.client)].filter(Boolean))].sort();
   const ty = vtype(v);
   return [
-    { k: "type", label: "종류", type: "select", options: ["접견", "조사", "열람복사"], labels: TYPE_LABEL, val: ty },
+    { k: "type", label: "종류", type: "select", options: SCHED_TYPES, labels: TYPE_LABEL, val: ty },
     { k: "client", label: "의뢰인", val: v.client, ph: "이름 (아래 목록에서 골라도 됩니다)", required: true, list: names },
     { k: "date", label: "날짜", type: "date", val: v.date || todayStr(), required: true },
     { k: "time", label: "시간 (선택)", type: "time", val: v.time },
@@ -666,8 +670,10 @@ function openChooser() {
   el.className = "sheet-bg";
   el.innerHTML = `<div class="sheet"><div class="sheet-h"><b>추가하기</b><button type="button" class="x" data-x>닫기</button></div>
     <div class="sheet-btns" style="flex-direction:column">
-      ${["접견", "조사", "열람복사"].map(t => `<button class="primary" data-pick="new-visit" data-type="${t}" style="background:var(--c-${t});border-color:var(--c-${t})">${TYPE_ICON[t]} ${TYPE_LABEL[t]} 일정 등록</button>`).join("")}
-      <button data-pick="new-case">🔎 수사 사건 추가</button></div></div>`;
+      <button data-pick="new-case">🔎 수사 사건 추가</button></div>
+    <div class="pick-h">📅 기타일정 등록</div>
+    <div class="sheet-btns" style="flex-direction:column;margin-top:0">
+      ${SCHED_TYPES.map(t => `<button class="primary" data-pick="new-visit" data-type="${t}" style="background:var(--c-${t});border-color:var(--c-${t})">${TYPE_ICON[t]} ${TYPE_LABEL[t]}</button>`).join("")}</div></div>`;
   document.body.appendChild(el);
   const close = () => { el.remove(); SHEET = false; };
   el.onclick = e => {
