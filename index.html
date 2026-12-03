@@ -138,7 +138,7 @@ padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var
 <div id="app"></div>
 <script>
 "use strict";
-const APP_VERSION = "2026-12-03.6";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
+const APP_VERSION = "2026-12-03.7";  // 화면을 고칠 때마다 올림 (PC가 데이터에 같이 실어 보냄)
 const KEY = "caseviewer.pw", TKEY = "caseviewer.token";
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -389,6 +389,7 @@ function allEvents(cases, withVisits = true) {
     const base = { name: c.case_name || c.party, party: c.party, cat: c.category, done: !!c.done };
     if (c._m) {
       for (const h of c.hearings) out.push({ ...base, type: h.type, date: h.date, time: h.time, title: h.kind, place: h.place, result: h.result, court: c.agency,
+        ms: { id: c.id, sid: h._sid },
         where: h.type === "조사" ? (firstWord(c.agency) || firstWord(h.place)) : (firstWord(h.place) || firstWord(c.agency)) });
       continue;
     }
@@ -550,10 +551,12 @@ function calendarView(cases) {
   }
   h += `</div><div class="legend">${["기일", ...SCHED_TYPES].map(x => `<span class="ty ty-${x}">${TYPE_LABEL[x]}</span>`).join("")}</div>`;
   const sel = byDay[CAL_SEL] || [];
-  h += `<h2>${esc(CAL_SEL.slice(5).replace("-", "."))}(${wd(CAL_SEL)}) 일정 ${sel.length}건</h2>`;
-  // 접견은 눌러서 수정/삭제 (사건 없이 등록한 접견 / 법원 사건에 붙인 접견 모두)
+  h += `<h2>${esc(CAL_SEL.slice(5).replace("-", "."))}(${wd(CAL_SEL)}) 일정 ${sel.length}건${sel.length ? ` <span class="s" style="font-weight:400">· 누르면 수정/삭제</span>` : ""}</h2>`;
+  // 눌러서 수정/삭제: 기타일정(이름으로 등록) / 법원 사건에 붙인 접견 / 수사 사건의 일정. 법원 기일은 안내만
   const tapAttr = e => e.vid ? `data-act="edit-visit" data-vid="${esc(e.vid)}"`
-    : e.ov ? `data-act="edit-v" data-court="${esc(e.ov.court)}" data-no="${esc(e.ov.no)}" data-sid="${esc(e.ov.sid)}"` : "";
+    : e.ov ? `data-act="edit-v" data-court="${esc(e.ov.court)}" data-no="${esc(e.ov.no)}" data-sid="${esc(e.ov.sid)}"`
+    : e.ms ? `data-act="edit-s" data-id="${esc(e.ms.id)}" data-sid="${esc(e.ms.sid)}"`
+    : `data-act="court-hearing"`;
   // 굵게 보이는 장소: 접견·열람복사·이름으로 등록한 조사는 장소(구치소·공소청·경찰서), 그 밖에는 법원/수사기관
   const placeFirst = e => e.type === "접견" || e.type === "상담" || e.type === "열람복사" || (e.vid && e.type === "조사");
   const mainWhere = e => placeFirst(e) ? (e.place || e.court) : e.court;
@@ -791,6 +794,7 @@ $app.addEventListener("click", e => {
   const act = b.dataset.act, id = b.dataset.id;
   if (act === "token") return openTokenSheet();
   if (act === "add-menu") return openChooser();
+  if (act === "court-hearing") return alert("법원 기일은 법원 조회 결과라 여기서 수정·삭제할 수 없습니다.\n(기일이 바뀌면 PC에서 사건을 다시 업데이트하세요)");
   if (needToken()) return;
   // 사건과 상관없이 의뢰인 이름으로 등록하는 일정 (접견 / 경찰조사 / 열람복사)
   if (act === "new-visit") {
